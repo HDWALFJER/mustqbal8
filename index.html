@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>طلب جديد - شركة المستقبل</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet">
+
+<style>
+body { font-family:"Cairo", sans-serif; background:#a1c4fd; padding:20px; margin:0; }
+.container { width:90%; max-width:800px; margin:auto; background:white; padding:20px; border-radius:10px; box-shadow:0 0 10px rgba(0,0,0,0.1); transition:all 0.3s ease; }
+.header-title { text-align:center; font-size:22px; font-weight:bold; margin-bottom:2px; color:#222; }
+.header-subtitle { text-align:center; font-size:15px; color:#333; margin-bottom:20px; }
+h2 { text-align:center; margin-bottom:20px; }
+.image-box { border:1px solid #ddd; padding:10px; margin-top:10px; display:flex; gap:10px; align-items:center; border-radius:6px; background:#f9f9f9; flex-wrap:wrap; }
+.image-box img { width:90px; height:90px; object-fit:cover; border-radius:6px; border:1px solid #aaa; }
+input, textarea { padding:8px; width:100%; border:1px solid #ccc; border-radius:6px; box-sizing:border-box; margin-bottom:10px; }
+button { background:#007bff; color:white; border:none; padding:12px; border-radius:6px; cursor:pointer; margin-top:15px; width:100%; font-size:16px; }
+button:hover { background:#0056b3; }
+.delete-btn { background:#dc3545 !important; padding:8px !important; width:auto !important; border-radius:6px; cursor:pointer; }
+.share-btn { background:#17a2b8 !important; padding:8px !important; width:auto !important; border-radius:6px; cursor:pointer; }
+.pdf-table { width:100%; border-collapse:collapse; font-size:12px; margin-top:10px; }
+.pdf-table th, .pdf-table td { border:1px solid #007bff; padding:6px; text-align:right; vertical-align:middle; }
+.pdf-table th { background:#007bff; color:white; }
+.pdf-table img { width:auto; max-width:120px; height:auto; max-height:120px; object-fit:contain; border-radius:6px; border:1px solid #aaa; }
+
+#savedContainer { display:none; }
+.table { width:100%; border-collapse:collapse; margin-top:20px; }
+.table th, .table td { border:1px solid #ccc; padding:10px; text-align:center; }
+.table th { background:#007bff; color:white; }
+.btn-secondary { background:#28a745; }
+.btn-back { background:#6c757d; }
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+</head>
+
+<body>
+<!-- 🟢 واجهة الطلب -->
+<div class="container" id="formContainer">
+  <div class="header-title">شركة المستقبل</div>
+  <div class="header-subtitle">لتجارة المواد اللامغذائية والمنظفات العامة</div>
+
+  <h2>إضافة طلب جديد</h2>
+
+  <form id="orderForm" onsubmit="return false;">
+    <label>اسم المندوب:</label>
+    <input type="text" id="agent_name" placeholder="أدخل اسم المندوب" required>
+
+    <label>اسم الماركت / الزبون:</label>
+    <input type="text" id="customer_name" placeholder="أدخل اسم الماركت أو الزبون" required>
+
+    <label>إرفاق الصور:</label>
+    <input type="file" id="images" name="images[]" multiple accept="image/*" required>
+
+    <div id="preview"></div>
+
+    <button type="button" onclick="confirmSubmit()">إنشاء فاتورة PDF</button>
+    <button type="button" class="btn-secondary" onclick="showSaved()">📄 عرض الفواتير المحفوظة</button>
+  </form>
+</div>
+
+<!-- 🟦 واجهة عرض الفواتير المحفوظة -->
+<div class="container" id="savedContainer">
+  <h2>📁 الفواتير المحفوظة</h2>
+  <table class="table" id="pdfTable">
+    <thead>
+      <tr><th>الاسم</th><th>التاريخ</th><th>عرض</th><th>مشاركة</th><th>حذف</th></tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+  <button class="btn-back" onclick="showForm()">⬅️ رجوع</button>
+</div>
+
+<script>
+const imagesInput = document.getElementById("images");
+const preview = document.getElementById("preview");
+
+imagesInput.addEventListener("change", e => {
+  preview.innerHTML = "";
+  const files = Array.from(e.target.files);
+  files.forEach(file => addPreview(file));
+});
+
+function addPreview(file) {
+  const reader = new FileReader();
+  reader.onload = e => {
+    const box = document.createElement("div");
+    box.className = "image-box";
+    box.innerHTML = `
+      <img src="${e.target.result}">
+      <div style="flex:1; min-width:180px;">
+        <label>اسم الصورة:</label>
+        <input type="text" class="img-name" value="${file.name}" readonly style="background:#eee;">
+        <label>الكمية:</label>
+        <input type="number" name="quantity[]" value="1" min="1" required>
+        <label>ملاحظات:</label>
+        <textarea name="notes[]" rows="2" placeholder="أدخل ملاحظاتك"></textarea>
+      </div>
+      <button type="button" class="delete-btn">حذف</button>
+    `;
+    box.querySelector(".delete-btn").onclick = () => box.remove();
+    preview.appendChild(box);
+  };
+  reader.readAsDataURL(file);
+}
+
+function confirmSubmit() {
+  const agentName = document.getElementById("agent_name").value.trim();
+  const customerName = document.getElementById("customer_name").value.trim();
+  const imageBoxes = document.querySelectorAll('.image-box');
+
+  if(!agentName || !customerName) {
+    Swal.fire('تنبيه','يرجى إدخال اسم المندوب واسم الزبون!','warning');
+    return;
+  }
+  if(imageBoxes.length === 0) {
+    Swal.fire('تنبيه','يجب اختيار صورة واحدة على الأقل!','warning');
+    return;
+  }
+
+  Swal.fire({
+    title:"تأكيد الطلب",
+    text:"هل تريد إنشاء فاتورة PDF متعددة الصفحات؟",
+    icon:"question",
+    showCancelButton:true,
+    confirmButtonText:"نعم",
+    cancelButtonText:"إلغاء"
+  }).then(result => {
+    if(result.isConfirmed) generatePDF(agentName, customerName, imageBoxes);
+  });
+}
+
+async function generatePDF(agentName, customerName, imageBoxes) {
+  const invoice = document.createElement('div');
+  invoice.style.fontFamily='Cairo';
+  invoice.style.direction='rtl';
+  invoice.style.background='#fff';
+  invoice.style.padding='20px';
+  invoice.style.width='210mm';
+  invoice.style.boxSizing='border-box';
+
+  invoice.innerHTML = `
+    <h2 style="text-align:center;color:#007bff;">فاتورة الطلب</h2>
+    <p><b>اسم المندوب:</b> ${agentName}</p>
+    <p><b>اسم الزبون:</b> ${customerName}</p>
+    <p><b>التاريخ:</b> ${new Date().toLocaleDateString('ar-IQ')}</p>
+    <table class="pdf-table">
+      <thead>
+        <tr>
+          <th>اسم الصورة</th>
+          <th>الصورة</th>
+          <th>الكمية</th>
+          <th>الملاحظات</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${[...imageBoxes].map(box => {
+          const imgSrc = box.querySelector('img').src;
+          const imgName = box.querySelector('.img-name').value;
+          const q = box.querySelector('input[name="quantity[]"]').value;
+          const notes = box.querySelector('textarea[name="notes[]"]').value;
+          return `
+            <tr>
+              <td>${imgName}</td>
+              <td><img src="${imgSrc}"></td>
+              <td>${q}</td>
+              <td>${notes}</td>
+            </tr>`;
+        }).join('')}
+      </tbody>
+    </table>
+  `;
+
+  document.body.appendChild(invoice);
+
+  const canvas = await html2canvas(invoice, { scale: 3, useCORS: true, scrollY: -window.scrollY });
+  const imgData = canvas.toDataURL('image/png');
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF('p', 'mm', 'a4');
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  const imgProps = pdf.getImageProperties(imgData);
+  const pdfHeight = (imgProps.height * pageWidth) / imgProps.width;
+
+  let position = 0;
+  while(position < pdfHeight) {
+    pdf.addImage(imgData, 'PNG', 0, -position, pageWidth, pdfHeight);
+    position += pageHeight;
+    if(position < pdfHeight) pdf.addPage();
+  }
+
+  const fileName = `فاتورة_${customerName}_${Date.now()}.pdf`;
+  pdf.save(fileName);
+
+  const saved = JSON.parse(localStorage.getItem("savedPDFs") || "[]");
+  saved.push({
+    name: fileName,
+    date: new Date().toLocaleString(),
+    agent: agentName,
+    customer: customerName,
+    images: [...imageBoxes].map(box => ({
+      img: box.querySelector('img').src,
+      name: box.querySelector('.img-name').value,
+      qty: box.querySelector('input[name="quantity[]"]').value,
+      notes: box.querySelector('textarea[name="notes[]"]').value
+    }))
+  });
+  localStorage.setItem("savedPDFs", JSON.stringify(saved));
+
+  document.body.removeChild(invoice);
+}
+
+// 🟦 عرض الفواتير المحفوظة داخل نفس الصفحة
+function showSaved() {
+  const formContainer = document.getElementById("formContainer");
+  const savedContainer = document.getElementById("savedContainer");
+  const tableBody = document.querySelector("#pdfTable tbody");
+  formContainer.style.display = "none";
+  savedContainer.style.display = "block";
+
+  const saved = JSON.parse(localStorage.getItem("savedPDFs") || "[]");
+  tableBody.innerHTML = "";
+
+  if(saved.length === 0) {
+    tableBody.innerHTML = `<tr><td colspan="5">لا توجد فواتير محفوظة.</td></tr>`;
+  } else {
+    saved.forEach((pdf, index) => {
+      const row = document.createElement("tr");
+      row.innerHTML = `
+        <td>${pdf.name}</td>
+        <td>${pdf.date}</td>
+        <td><button onclick="openPDF(${index})">عرض</button></td>
+        <td><button class="share-btn" onclick="sharePDF('${pdf.name}')">مشاركة</button></td>
+        <td><button class="delete-btn" onclick="deletePDF(${index})">حذف</button></td>
+      `;
+      tableBody.appendChild(row);
+    });
+  }
+}
+
+// 🔙 الرجوع
+function showForm() {
+  document.getElementById("formContainer").style.display = "block";
+  document.getElementById("savedContainer").style.display = "none";
+}
+
+// 🔍 عرض الفاتورة بنفس تنسيق PDF
+function openPDF(index) {
+  const saved = JSON.parse(localStorage.getItem("savedPDFs") || "[]");
+  const pdf = saved[index];
+  if (!pdf) return alert("لا يمكن فتح هذه الفاتورة.");
+
+  const newWindow = window.open("", "_blank");
+  newWindow.document.write(`
+    <!DOCTYPE html>
+    <html lang="ar" dir="rtl">
+    <head>
+      <meta charset="UTF-8">
+      <title>${pdf.name}</title>
+      <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet">
+      <style>
+        body { font-family:"Cairo", sans-serif; background:#fff; padding:20px; direction:rtl; }
+        h2 { text-align:center; color:#007bff; }
+        p { font-size:14px; margin:5px 0; }
+        .pdf-table { width:100%; border-collapse:collapse; font-size:12px; margin-top:15px; }
+        .pdf-table th, .pdf-table td {
+          border:1px solid #007bff;
+          padding:6px;
+          text-align:right;
+          vertical-align:middle;
+        }
+        .pdf-table th { background:#007bff; color:white; }
+        .pdf-table img {
+          width:auto; max-width:120px; height:auto; max-height:120px;
+          object-fit:contain; border-radius:6px; border:1px solid #aaa;
+        }
+      </style>
+    </head>
+    <body>
+      <h2>فاتورة الطلب</h2>
+      <p><b>اسم المندوب:</b> ${pdf.agent}</p>
+      <p><b>اسم الزبون:</b> ${pdf.customer}</p>
+      <p><b>التاريخ:</b> ${pdf.date}</p>
+      <table class="pdf-table">
+        <thead>
+          <tr><th>اسم الصورة</th><th>الصورة</th><th>الكمية</th><th>الملاحظات</th></tr>
+        </thead>
+        <tbody>
+          ${pdf.images.map(img => `
+            <tr>
+              <td>${img.name}</td>
+              <td><img src="${img.img}"></td>
+              <td>${img.qty}</td>
+              <td>${img.notes}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </body>
+    </html>
+  `);
+}
+
+// 🟦 مشاركة PDF (صورية)
+function sharePDF(name) {
+  alert("ميزة المشاركة الفعلية غير مفعلة في هذا الوضع التجريبي.");
+}
+
+// ❌ حذف PDF
+function deletePDF(index) {
+  const saved = JSON.parse(localStorage.getItem("savedPDFs") || "[]");
+  saved.splice(index, 1);
+  localStorage.setItem("savedPDFs", JSON.stringify(saved));
+  showSaved();
+}
+</script>
+</body>
+</html>
